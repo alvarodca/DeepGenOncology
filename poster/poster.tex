@@ -48,10 +48,10 @@
 % Footer (optional)
 % ====================
 
-% \footercontent{
-%   Machine Learning for Healthcare --- Final Project \hfill
-%   Universidad Carlos III de Madrid \hfill
-%   December 2026}
+\footercontent{
+  Machine Learning for Healthcare --- Final Project \hfill
+  Code: \href{https://github.com/alvarodca/DeepGenOncology}{\texttt{github.com/alvarodca/DeepGenOncology}} \hfill
+  Universidad Carlos III de Madrid, December 2026}
 
 
 % ====================
@@ -107,10 +107,10 @@
       \item \textbf{Split by patient:} 5 folds, stratified by subtype and split by patients.
       \item \textbf{HVG selection on train only:} 2500 highly variable genes and \emph{ESR1 (ER)}, \emph{PGR (PR)} and \emph{ERBB2 (HER2)}.
       \item \textbf{10 latent dimensions for all models:} in a PCA sweep of 5--50 dimensions, bio conservation plateaus from 10 on while patient mixing keeps falling.
-      \item \textbf{Evaluation on the test cells:}
+      \item \textbf{Evaluation on the test patients' cells}, same code for every model \citep{luecken2022benchmarking}:
       \begin{itemize}
-        \item \emph{Biological conservation:} ARI, NMI and cell-type silhouette (ASW).
-        \item \emph{Patient mixing:} normalised entropy of patients among the 50 nearest neighbours.
+        \item \emph{Biological conservation:} ARI and NMI between k-means clusters of the latent space ($k$ = number of cell types) and the cell types, and cell-type silhouette (ASW, rescaled to $[0,1]$).
+        \item \emph{Patient mixing:} entropy of patients among the 50 nearest neighbours, normalised by the number of test patients (1 = fully mixed).
       \end{itemize}
     \end{itemize}
 
@@ -125,19 +125,19 @@
 
     PCA was used as a baseline model, the remaining were implemented with the scVI-tools library. \citep{gayoso2022scvitools}
     \heading{PCA \citep{pearson1901pca}}
-    Linear projection  to 10 components of the log-normalised (log1p CP10k), scaled expression. Fitted on train cells; test patients are projected. \textit{Limitations:} Gaussian, linear, and blind to the patient.
+    Linear projection to 10 components of the log-normalised (log1p CP10k), scaled expression. Fitted on train cells; test patients are projected. \textit{Limitations:} Gaussian, linear, and blind to the patient.
 
     \heading{scVI \citep{lopez2018scvi}}
     VAE on the \textbf{raw counts} with a negative binomial likelihood. Library size and patient (as batch) are given to the decoder, so the 10-d latent does not have to store them. We compare scVI without batch and with batch = patient.
 
     \begin{figure}
       \centering
-      \includegraphics[width=0.8\linewidth]{figures/scvi_entropy_per_celltype.png}
+      \includegraphics[width=0.64\linewidth]{figures/scvi_entropy_per_celltype.png}
       \caption{Patient mixing per cell type (test patients, fold 0). With batch = patient, immune and stromal cells mix across patients, while Cancer Epithelial cells stay patient-specific, as expected for tumour clones.}
     \end{figure}
 
     \heading{LDVAE \citep{svensson2020ldvae}}
-    scVI with a linear decoder, made positive and sparse so each dimension is one readable gene program.
+    scVI with a linear decoder, so each latent dimension maps to a gene loading vector. We also made the loadings positive and sparse (L1, $\lambda = 0.01$), so each dimension is one readable gene program.
 
     \heading{scANVI \citep{xu2021scanvi}}
     scVI with one extra input: the cell type of the training cells, used as a guide while building the latent space (test cells are embedded without their labels). 
@@ -158,36 +158,50 @@
     Provides two latent spaces for each cell. One for capturing the cell variation across the different cell states. The other latent incorporates the patient ID information.
     \begin{figure}
       \centering
-      \includegraphics[width=0.8\linewidth]{figures/mrvi_umap.png}
-      \caption{Latent spaces for $u_n$ and $z_n$}
+      \includegraphics[width=0.48\linewidth]{figures/mrvi_umap.png}
+      \caption{UMAP of $u_n$ (top) and $z_n$ (bottom) on the training patients of fold 0, coloured by cell type (left) and patient (right). $z_n$ is only defined for patients seen in training.}
     \end{figure}
 
   \end{block}
 
   \begin{block}{5. Results}
 
-     \begin{itemize}
-      \item \textbf{MrVI} keeps cell types best on all three bio metrics (ARI 0.658, NMI 0.797, ASW 0.715).
-      \item \textbf{scANVI} comes second, so the cell-type labels help a little over scVI.
-      \item \textbf{scVI with batch = patient} gives the best patient mixing (entropy 0.286, also the highest iLISI and BRAS), with cell-type separation similar to scVI without batch.
-      \item \textbf{PCA} has the lowest ARI and ASW; for ARI the gap to the deep models is within the fold-to-fold spread.
-    \end{itemize}
-  
-    \begin{figure}
+    \begin{table}
       \centering
-      \includegraphics[width=0.8\linewidth]{figures/comparison_fold1.png}
-      \caption{Full scib-metrics benchmark on the test patients of one fold. Similar approach as in \citep{luecken2022benchmarking}}
-    \end{figure}
+      \begin{tabular}{lcccc}
+        \toprule
+        \textbf{Model} & \textbf{ARI} & \textbf{NMI} & \textbf{ASW} & \textbf{Patient entropy} \\
+        \midrule
+        PCA                     & 0.734 $\pm$ 0.078 & 0.757 $\pm$ 0.026 & 0.676 $\pm$ 0.021 & 0.236 $\pm$ 0.058 \\
+        scVI (no batch)         & 0.604 $\pm$ 0.024 & 0.776 $\pm$ 0.007 & 0.639 $\pm$ 0.013 & 0.171 $\pm$ 0.031 \\
+        scVI (batch = patient)  & 0.603 $\pm$ 0.111 & 0.779 $\pm$ 0.037 & 0.635 $\pm$ 0.020 & 0.283 $\pm$ 0.045 \\
+        LDVAE                   & 0.586 $\pm$ 0.086 & 0.762 $\pm$ 0.037 & 0.651 $\pm$ 0.018 & 0.169 $\pm$ 0.038 \\
+        LDVAE (positive, sparse) & 0.688 $\pm$ 0.134 & 0.810 $\pm$ 0.057 & 0.671 $\pm$ 0.015 & 0.192 $\pm$ 0.038 \\
+        MrVI ($u_n$)            & 0.704 $\pm$ 0.181 & 0.814 $\pm$ 0.070 & 0.712 $\pm$ 0.015 & 0.254 $\pm$ 0.039 \\
+        scANVI                  & 0.658 $\pm$ 0.155 & 0.804 $\pm$ 0.062 & 0.669 $\pm$ 0.010 & 0.172 $\pm$ 0.034 \\
+        \bottomrule
+      \end{tabular}
+      \caption{Mean $\pm$ std over the 5 folds, on the test patients' cells. Higher is better in every column.}
+    \end{table}
+
+    \begin{itemize}
+      \item \textbf{MrVI} ($u_n$) has the best NMI and cell-type silhouette, and the second best patient mixing.
+      \item \textbf{PCA} has the highest ARI but the lowest NMI.
+      \item \textbf{scVI with batch = patient} mixes patients best, with the same cell-type scores as scVI without batch.
+      \item \textbf{Positive, sparse LDVAE} beats the standard LDVAE on ARI in all 5 folds and stays interpretable (Section 6).
+      \item \textbf{scANVI}, trained with the cell-type labels, does not beat the unsupervised MrVI.
+      \item The ARI std reaches 0.18: with 26 patients, most ARI differences between models are within the fold-to-fold spread.
+    \end{itemize}
 
   \end{block}
 
   \begin{block}{6. Interpretability}
 
-    Without seeing the subtype, two LDVAE dimensions of the cancer cells identify it: $z_1$ proliferation (\emph{PLK1}, overexpressed in TNBC \citep{maire2013plk1}) is high in TNBC, and the $z_9$ ER/luminal (\emph{AGR3}, linked to ER$\alpha$ \citep{garczyk2015agr3}) is high in ER+.
+    Without seeing the subtype, two dimensions of the positive, sparse LDVAE separate TNBC from ER+ tumours in the cancer cells: $z_1$ proliferation (\emph{PLK1}, overexpressed in TNBC \citep{maire2013plk1}) is high in TNBC, and the $z_9$ ER/luminal (\emph{AGR3}, linked to ER$\alpha$ \citep{garczyk2015agr3}) is high in ER+; HER2+ tumours lie in between.
 
     \begin{figure}
       \centering
-      \includegraphics[width=0.8\linewidth]{figures/ldvae_latent_subtype.png}
+      \includegraphics[width=0.52\linewidth]{figures/ldvae_latent_subtype.png}
       \caption{Mean latent value of each patient's Cancer Epithelial cells (fold 0 model, patients with $\geq$20 cancer cells, red = test patients).}
     \end{figure}
 
@@ -196,10 +210,12 @@
   \begin{block}{7. Limitations}
 
     \begin{itemize}
-      \item \textbf{Computational} 
-      \item \textbf{Small number of patients} 
-      \item \textbf{Lack of biological domain knowlege (would have to discuss results with experts).}
+      \item \textbf{Small cohort:} 26 patients, 5--6 per test fold, so the fold-to-fold variance is large.
+      \item \textbf{Hyperparameters:} the number of HVGs and of latent dimensions were chosen with PCA on a subsample of all cells, not fold by fold; LDVAE's $\lambda$ on fold 0, test patients included. One seed per fold.
+      \item \textbf{Ground truth:} the cell-type labels of the atlas are used for ARI, NMI and ASW, and scANVI is trained on them.
+      \item \textbf{Domain knowledge:} the gene-program names come from marker lists and have not been checked by experts.
     \end{itemize}
+
   \end{block}
 
   \begin{block}{References}

@@ -1,4 +1,4 @@
-# Python 3.12. 
+# Python 3.12 (LDVAE.ipynb was run with Python 3.11 and scvi-tools==1.4.2)
 scvi-tools==1.5.2
 torch==2.15.0
 scanpy==1.12.6
@@ -13,7 +13,4 @@ seaborn==0.13.2
 umap-learn==0.6.0
 certifi==2026.10.23
 ipykernel==7.4.0
-
-
-polars        
-scib          
+polars
